@@ -1,0 +1,11 @@
+---
+config_dir: "{{ ansible_facts['user_dir'] }}/.config"
+nvim_install_dir: /opt/nvim-linux-x86_64
+tmux_plugin_dir: "{{ ansible_facts['user_dir'] }}/.local/share/tmux/plugins"
+tmux_plugins:
+  - tmux-plugins/tmux-sensible
+  - christoomey/vim-tmux-navigator
+  - tmux-plugins/tmux-yank
+  - tmux-plugins/tmux-resurrect
+  - tmux-plugins/tmux-continuum
+  - rose-pine/tmux

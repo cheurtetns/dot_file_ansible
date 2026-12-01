@@ -1,0 +1,105 @@
+---
+- name: Deploy nvim and tmux configs
+  hosts: local
+  vars_files:
+    - vars.yml
+  tasks:
+    - name: Install base packages
+      become: true
+      ansible.builtin.apt:
+        name:
+          [
+            git,
+            tmux,
+            curl,
+            unzip,
+            ripgrep,
+            fd-find,
+            build-essential,
+            nodejs,
+            npm,
+            xclip,
+          ]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      tags: packages
+
+    - name: Check if neovim is already installed
+      ansible.builtin.stat:
+        path: "{{ nvim_install_dir }}/bin/nvim"
+      register: nvim_bin
+      tags: neovim
+
+    - name: Install neovim from the official tarball
+      become: true
+      when: not nvim_bin.stat.exists
+      tags: neovim
+      block:
+        - name: Download and unpack into /opt
+          ansible.builtin.unarchive:
+            src: https://github.com/neovim/neovim/releases/latest/download/nvim-linux-x86_64.tar.gz
+            dest: /opt
+            remote_src: true
+
+        - name: Link nvim into PATH
+          ansible.builtin.file:
+            src: "{{ nvim_install_dir }}/bin/nvim"
+            dest: /usr/local/bin/nvim
+            state: link
+
+    - name: Check the current nvim config path
+      ansible.builtin.stat:
+        path: "{{ config_dir }}/nvim"
+      register: nvim_cfg
+      tags: neovim
+
+    - name: Back up a real nvim config directory
+      ansible.builtin.command: "mv {{ config_dir }}/nvim {{ config_dir }}/nvim.bak-{{ ansible_facts['date_time']['epoch'] }}"
+      when: nvim_cfg.stat.exists and not nvim_cfg.stat.islnk
+      tags: neovim
+
+    - name: Link nvim config to the repo
+      ansible.builtin.file:
+        src: "{{ playbook_dir }}/files/nvim"
+        dest: "{{ config_dir }}/nvim"
+        state: link
+      tags: neovim
+
+    - name: Install neovim plugins from lazy-lock.json
+      ansible.builtin.command: nvim --headless "+Lazy! restore" +qa
+      changed_when: false
+      tags: neovim
+
+    - name: Check the current tmux config path
+      ansible.builtin.stat:
+        path: "{{ config_dir }}/tmux"
+      register: tmux_cfg
+      tags: tmux
+
+    - name: Back up a real tmux config directory
+      ansible.builtin.command: "mv {{ config_dir }}/tmux {{ config_dir }}/tmux.bak-{{ ansible_facts['date_time']['epoch'] }}"
+      when: tmux_cfg.stat.exists and not tmux_cfg.stat.islnk
+      tags: tmux
+
+    - name: Link tmux config to the repo
+      ansible.builtin.file:
+        src: "{{ playbook_dir }}/files/tmux"
+        dest: "{{ config_dir }}/tmux"
+        state: link
+      tags: tmux
+
+    - name: Create the tmux plugin directory
+      ansible.builtin.file:
+        path: "{{ tmux_plugin_dir }}"
+        state: directory
+        mode: "0755"
+      tags: tmux
+
+    - name: Clone or update tmux plugins
+      ansible.builtin.git:
+        repo: "https://github.com/{{ item }}.git"
+        dest: "{{ tmux_plugin_dir }}/{{ item | basename }}"
+        update: true
+      loop: "{{ tmux_plugins }}"
+      tags: tmux
